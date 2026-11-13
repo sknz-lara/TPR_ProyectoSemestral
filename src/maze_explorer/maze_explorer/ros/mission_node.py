@@ -1,16 +1,20 @@
-"""Coordinador mínimo ROS 2: mapa parcial + celda -> estrategia -> siguiente celda."""
+"""Coordinador mínimo ROS 2: mapa parcial + celda -> estrategia -> siguiente celda.
 
+Sólo se comunica con `maze_sim_node`. No hay SLAM ni control de motores.
+TODO: reemplazar los tópicos mock por un adaptador REAL (posición en metros,
+mapa local, navegación con objetivos, cancelaciones y seguridad).
+"""
 from __future__ import annotations
 
 import json
 import time
 
 import rclpy
-from geometry_msgs.msg import Point, PoseStamped
+from geometry_msgs.msg import Point, Pose2D, PoseStamped, Vector3
 from nav_msgs.msg import OccupancyGrid, Path
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
-from std_msgs.msg import Bool, String
+from std_msgs.msg import Bool, Empty, String
 from std_srvs.srv import Trigger
 
 from maze_explorer.core.explorer import ExplorationPlanner
@@ -27,6 +31,7 @@ class MissionNode(Node):
         self.declare_parameter('random_seed', 42)
         self.declare_parameter('max_steps', 2000)
         self.declare_parameter('max_blocked', 8)
+        self.declare_parameter('move_timeout_s', 20.0)  # turtlesim gira y avanza realmente
 
         self.mode = str(self.get_parameter('mode').value)
         self.strategy = str(self.get_parameter('strategy').value)
@@ -34,6 +39,8 @@ class MissionNode(Node):
             self.mode, self.strategy, int(self.get_parameter('random_seed').value))
 
         self.grid: Grid | None = None
+        self.pose_m: Pose2D | None = None  # Posición continua temporal de turtlesim.
+        self.clearance: Vector3 | None = None # Distancias conocidas: frente/izquierda/derecha.
         self.position: Cell | None = None
         self.last_position: Cell | None = None
         self.heading: Cell = (1, 0)
@@ -58,9 +65,12 @@ class MissionNode(Node):
                              durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(OccupancyGrid, '/maze/observed_map', self.on_map, latched)
         self.create_subscription(Point, '/maze/robot_cell', self.on_position, 10)
+        self.create_subscription(Pose2D, '/maze/robot_pose', self.on_continuous_pose, 10)
+        self.create_subscription(Vector3, '/maze/clearance', self.on_clearance, 10)
         self.create_subscription(Bool, '/maze/exit_detected', self.on_exit, 10)
         self.create_subscription(String, '/maze/move_result', self.on_move_result, 10)
         self.move_pub = self.create_publisher(Point, '/maze/move_request', 10)
+        self.cancel_pub = self.create_publisher(Empty, '/maze/cancel_move', 10)
         self.path_pub = self.create_publisher(Path, '/maze/planned_path', 10)
         self.status_pub = self.create_publisher(String, '/maze/mission_status', latched)
         self.create_service(Trigger, '/maze/start', self.start)
@@ -70,6 +80,7 @@ class MissionNode(Node):
 
     def on_map(self, msg: OccupancyGrid) -> None:
         # TODO: reemplazar por el mapa observado de una fuente real.
+        # La cuadrícula conserva -1 como desconocido (nunca es transitable).
         self.grid = Grid(msg.info.width, msg.info.height, list(msg.data),
                          resolution=msg.info.resolution,
                          origin_x=msg.info.origin.position.x,
@@ -87,6 +98,14 @@ class MissionNode(Node):
             self.position = cell
             if self.active:
                 self.planner.observe_position(cell)
+
+    def on_continuous_pose(self, msg: Pose2D) -> None:
+        # TODO: sustituir estas coordenadas simuladas por la pose de SLAM/TF.
+        self.pose_m = msg
+
+    def on_clearance(self, msg: Vector3) -> None:
+        # TODO: usar holgura para validar si el robot físico cabe en un pasillo.
+        self.clearance = msg
 
     def on_exit(self, msg: Bool) -> None:
         # TODO: reemplazar por un detector físico de salida.
@@ -149,7 +168,9 @@ class MissionNode(Node):
         self.pending_cell = None
         self.pending_accepted = False
         self.publish_status()
+        self.cancel_pub.publish(Empty())
         self.get_logger().info(f'Misión: {state} ({reason})')
+        # TODO: parada segura real cuando exista hardware.
 
     def tick(self) -> None:
         if not self.active:
@@ -162,7 +183,7 @@ class MissionNode(Node):
             if self.pending_accepted and self.position == self.pending_cell:
                 self.pending_cell = None
                 self.pending_accepted = False
-            elif time.monotonic() - self.pending_since > 3.0:
+            elif time.monotonic() - self.pending_since > float(self.get_parameter('move_timeout_s').value):
                 self.finish('timeout', 'sin_respuesta_de_movimiento')
                 return
             else:
@@ -197,7 +218,7 @@ class MissionNode(Node):
         if self.grid is None:
             return
         path = Path()
-        path.header.frame_id = 'maze_mock'
+        path.header.frame_id = 'maze_sim'
         path.header.stamp = self.get_clock().now().to_msg()
         for cell in cells:
             x, y = self.grid.world_from_cell(cell)
@@ -221,6 +242,12 @@ class MissionNode(Node):
             'coverage_pct': round(100.0 * known / total, 2) if total else None,
             'visited_cells': len(self.planner.visits),
             'elapsed_s': round(time.monotonic()-self.started_at, 3) if self.started_at else 0.0,
+            'pose_x_m': round(self.pose_m.x, 3) if self.pose_m else None,
+            'pose_y_m': round(self.pose_m.y, 3) if self.pose_m else None,
+            'forward_clearance_m': round(self.clearance.x, 3) if self.clearance else None,
+            'left_clearance_m': round(self.clearance.y, 3) if self.clearance else None,
+            'right_clearance_m': round(self.clearance.z, 3) if self.clearance else None,
+            'corridor_width_m': round(self.clearance.y+self.clearance.z, 3) if self.clearance else None,
         }
         self.status_pub.publish(String(data=json.dumps(status)))
 
@@ -234,4 +261,5 @@ def main(args=None) -> None:
         pass
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()

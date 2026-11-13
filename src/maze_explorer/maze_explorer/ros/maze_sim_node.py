@@ -21,8 +21,10 @@ from maze_explorer.core.maze_sim import MazeSim
 class MazeSimNode(Node):
     def __init__(self) -> None:
         super().__init__('maze_maze_sim')
-        default_file = str(Path(get_package_share_directory('maze_explorer')) /
-                           'examples' / 'maze_easy.txt')
+        root = Path(get_package_share_directory('maze_explorer'))
+        default_file = str(next((path for path in (root / 'levels' / 'maze_easy.txt',
+                                                  root / 'examples' / 'maze_easy.txt')
+                                 if path.exists()), root / 'examples' / 'maze_easy.txt'))
         self.declare_parameter('maze_file', default_file)
         self.declare_parameter('sensor_range_cells', 4)
         self.declare_parameter('resolution_m', 0.20)
@@ -46,7 +48,7 @@ class MazeSimNode(Node):
         data = self.world.observed
         msg = OccupancyGrid()
         msg.header.stamp = self.get_clock().now().to_msg()
-        msg.header.frame_id = 'maze_sim'
+        msg.header.frame_id = 'maze_sim'  # NO es el frame físico map
         msg.info.resolution = data.resolution
         msg.info.width = data.width
         msg.info.height = data.height
@@ -62,12 +64,14 @@ class MazeSimNode(Node):
 
     def on_move(self, msg: Point) -> None:
         requested = (round(msg.x), round(msg.y))
+        # Solo aceptamos índices enteros de celda, no posiciones en metros.
         valid_request = abs(msg.x-requested[0]) < 1e-6 and abs(msg.y-requested[1]) < 1e-6
         ok = valid_request and self.world.move_one_cell(requested)
         if not valid_request:
             self.world.blocked += 1
         result = {'ok': ok, 'target': list(requested),
                   'position': list(self.world.robot_cell), 'blocked_total': self.world.blocked}
+        # Primero pose/mapa: la misión solo podrá elegir una nueva acción al recibir respuesta.
         self.publish_state()
         self.move_pub.publish(String(data=json.dumps(result)))
         if not ok:
@@ -83,4 +87,5 @@ def main(args=None) -> None:
         pass
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()

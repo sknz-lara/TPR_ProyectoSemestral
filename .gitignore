@@ -10,6 +10,3 @@ __pycache__/
 .venv/
 # Runs and recordings
 results/
-*.db3
-*.mcap
-*.bag

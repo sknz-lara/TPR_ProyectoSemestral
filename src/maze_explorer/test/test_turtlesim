@@ -1,0 +1,87 @@
+"""Pruebas del controlador y escena SIN instalar ROS 2."""
+from math import cos, hypot, pi, sin
+
+import pytest
+
+from maze_explorer.core.clearance import estimate_clearance
+from maze_explorer.core.grid import Grid
+from maze_explorer.core.motion import StepController, angle_difference
+from maze_explorer.core.turtle_board import CANVAS_SIZE, TurtleBoard
+
+
+def grid_from(*rows):
+    return Grid.from_ascii(rows, resolution=0.2)
+
+
+def test_pantalla_centros_y_inversion_y():
+    grid, start, exit_cell = grid_from('#####', '#S..#', '#...#', '#..E#', '#####')
+    board = TurtleBoard(grid)
+    sx, sy = board.center(start)
+    ex, ey = board.center(exit_cell)
+    assert sx < ex
+    assert sy > ey  # y hacia abajo en matriz, arriba en turtlesim.
+    assert 0.0 < sx < CANVAS_SIZE and 0.0 < ey < CANVAS_SIZE
+    mx, my = board.meters_from_turtle(sx, sy)
+    assert mx == pytest.approx(0.3)
+    assert my == pytest.approx(0.7)
+
+
+def test_muros_contiguos_se_fusionan():
+    grid, _, _ = grid_from('#####', '#S.E#', '#####')
+    lines = TurtleBoard(grid).walls()
+    assert lines
+    assert all(line.start != line.end for line in lines)
+    assert {line.color for line in lines} == {(55, 105, 205), (225, 82, 82)}
+    top_y = TurtleBoard(grid).corner(0, 0)[1]
+    assert sum(abs(a.start[1] - top_y) < 1e-6 and
+               abs(a.end[1] - top_y) < 1e-6 for a in lines) == 1
+
+
+def test_holgura_usa_solo_mapa_observado():
+    grid, start, _ = grid_from('#####', '#S..#', '#...#', '#..E#', '#####')
+    c = estimate_clearance(grid, start, (1, 0))
+    assert c.left_m == pytest.approx(0.1)
+    assert c.right_m == pytest.approx(0.5)
+    assert c.corridor_width_m == pytest.approx(0.6)
+    assert c.forward_m == pytest.approx(0.5)
+    partial = Grid(5, 5, list(grid.cells), resolution=0.2)
+    partial.cells[1 * 5 + 2] = -1
+    assert estimate_clearance(partial, start, (1, 0)).forward_m == pytest.approx(0.1)
+
+
+def test_angulos_envueltos_correctamente():
+    assert angle_difference(-pi + 0.1, pi - 0.1) == pytest.approx(0.2)
+
+
+@pytest.mark.parametrize('target', [(0.75, 0.0), (0.0, 0.7), (-0.6, 0.0), (0.2, -0.65)])
+def test_controlador_gira_y_avanza_hasta_destino(target):
+    ctrl = StepController(max_linear=1.1, max_angular=2.2,
+                          linear_accel=2.5, angular_accel=5.0)
+    ctrl.begin(*target)
+    x = y = theta = 0.0
+    turned = driven = False
+    for _ in range(1400):
+        c = ctrl.update(x, y, theta, 0.05)
+        assert -2.2 - 1e-6 <= c.angular <= 2.2 + 1e-6
+        assert 0 <= c.linear <= 1.1 + 1e-6
+        turned |= c.phase == 'turn'
+        driven |= c.phase == 'drive'
+        if c.arrived:
+            break
+        # Modelo cinemático ideal de turtlesim para probar el núcleo.
+        theta += c.angular * 0.05
+        x += c.linear * cos(theta) * 0.05
+        y += c.linear * sin(theta) * 0.05
+    assert c.arrived, (target, x, y)
+    assert driven and (turned or target[1] == 0 and target[0] > 0)
+    assert hypot(target[0]-x, target[1]-y) < 0.06
+
+
+def test_cancelar_frena_y_no_confirma_llegada():
+    ctrl = StepController()
+    ctrl.begin(1.0, 0.0)
+    ctrl.update(0.0, 0.0, 0.0, 0.05)
+    stopped = ctrl.cancel()
+    assert stopped.linear == stopped.angular == 0.0
+    assert not stopped.arrived
+    assert ctrl.update(0.0, 0.0, 0.0, 0.05).phase == 'idle'

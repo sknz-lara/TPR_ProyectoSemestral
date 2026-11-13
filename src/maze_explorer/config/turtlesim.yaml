@@ -1,0 +1,26 @@
+# v0.2.0 - Solo turtlesim; no SLAM, Nav2 ni TurtleBot físico.
+maze_turtlesim:
+  ros__parameters:
+    sensor_range_cells: 4
+    resolution_m: 0.20
+    max_linear_speed: 1.1       # unidades de turtlesim por segundo
+    max_angular_speed: 2.2      # radianes por segundo
+    linear_acceleration: 2.5
+    angular_acceleration: 5.0
+    motion_timeout_s: 16.0
+
+maze_mission:
+  ros__parameters:
+    mode: informed             # informed | uninformed
+    strategy: astar            # astar | greedy (o random, wall_*, lrta, bfs_frontier)
+    goal_cell_x: 10            # examples/maze_easy.txt: E=(14,9)
+    goal_cell_y: 7
+    move_timeout_s: 20.0      # plazo mayor al giro + avance de una celda
+    max_steps: 2000
+    max_blocked: 8
+    random_seed: 42
+
+maze_metrics:
+  ros__parameters:
+    resolution_m: 0.20
+    csv_file: results/turtlesim.csv  # launch sustituye con ruta absoluta basada en cwd
