@@ -1,0 +1,20 @@
+maze_maze_sim:
+  ros__parameters:
+    sensor_range_cells: 4
+    resolution_m: 0.20
+
+maze_mission:
+  ros__parameters:
+    mode: informed            # informed | uninformed
+    strategy: astar          # informed: astar / greedy
+                            # uninformed: random / wall_right / wall_left / lrta / bfs_frontier
+    goal_cell_x: 14          # para examples/maze_easy.txt
+    goal_cell_y: 9
+    max_steps: 2000
+    max_blocked: 8
+    random_seed: 42
+
+maze_metrics:
+  ros__parameters:
+    csv_file: ~/maze_results/demo.csv
+    resolution_m: 0.20

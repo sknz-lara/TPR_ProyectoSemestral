@@ -1,47 +1,15 @@
-# ==========================================
-# ROS 2 - Archivos generados por colcon
-# ==========================================
-
-/build/
-/install/
-/log/
-
-# ==========================================
+# ROS 2 / colcon
+build/
+install/
+log/
 # Python
-# ==========================================
-
 __pycache__/
-*.pyc
-*.pyo
-*.pyd
-*.egg-info/
-
-# ==========================================
-# Entornos virtuales
-# ==========================================
-
-.venv/
-venv/
-
-# ==========================================
-# Archivos de pruebas y caché
-# ==========================================
-
+*.py[cod]
 .pytest_cache/
-.mypy_cache/
-.coverage
-
-# ==========================================
-# Archivos temporales de editores
-# ==========================================
-
-*.swp
-*.swo
-*~
-.DS_Store
-
-# ==========================================
-# Variables de entorno privadas
-# ==========================================
-
-.env
+*.egg-info/
+.venv/
+# Runs and recordings
+results/
+*.db3
+*.mcap
+*.bag
