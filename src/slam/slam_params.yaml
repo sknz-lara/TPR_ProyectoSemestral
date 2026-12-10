@@ -1,0 +1,11 @@
+slam_toolbox:
+  ros__parameters:
+    odom_frame: odom
+    map_frame: map
+    base_frame: base_footprint
+    scan_topic: /scan
+    mode: mapping
+    resolution: 0.05
+    max_laser_range: 3.5
+    minimum_travel_distance: 0.2
+    minimum_travel_heading: 0.2
