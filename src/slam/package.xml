@@ -1,0 +1,5 @@
+<exec_depend>rclpy</exec_depend>
+<exec_depend>geometry_msgs</exec_depend>
+<exec_depend>sensor_msgs</exec_depend>
+<exec_depend>slam_toolbox</exec_depend>
+<exec_depend>nav2_map_server</exec_depend>
