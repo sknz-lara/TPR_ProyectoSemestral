@@ -1,4 +1,3 @@
-"""Offline entry point, no ROS installation required."""
 import argparse
 import json
 from pathlib import Path
@@ -9,7 +8,7 @@ from .core.simulator import run_maze
 
 def main() -> None:
     parser = argparse.ArgumentParser(description='Maze partial-observation simulator')
-    parser.add_argument('--maze', default='examples/maze_easy.txt')
+    parser.add_argument('--maze', default='src/maze_explorer/levels/maze_easy.txt')
     parser.add_argument('--mode', choices=('informed', 'uninformed'), default='informed')
     parser.add_argument('--strategy', default='astar', choices=('astar', 'greedy', 'random',
                           'wall_right', 'wall_left', 'lrta', 'bfs_frontier'))

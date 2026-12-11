@@ -1,23 +1,36 @@
-<?xml version="1.0"?>
+This XML file does not appear to have any style information associated with it. The document tree is shown below.
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
-  <name>maze_explorer</name>
-  <version>0.2.0</version>
-  <description>Explorador didactico ROS 2 con paredes y movimiento continuo en turtlesim, sin SLAM.</description>
-  <maintainer email="equipo@example.invalid">Equipo TPR</maintainer>
-  <license>MIT</license>
-  <buildtool_depend>ament_python</buildtool_depend>
-  <exec_depend>rclpy</exec_depend>
-  <exec_depend>ament_index_python</exec_depend>
-  <exec_depend>geometry_msgs</exec_depend>
-  <exec_depend>nav_msgs</exec_depend>
-  <exec_depend>std_msgs</exec_depend>
-  <exec_depend>std_srvs</exec_depend>
-  <exec_depend>turtlesim</exec_depend>
-  <exec_depend>launch</exec_depend>
-  <exec_depend>launch_ros</exec_depend>
-  <test_depend>python3-pytest</test_depend>
-  <export>
-    <build_type>ament_python</build_type>
-  </export>
+<name>maze_explorer</name>
+<version>0.3.0</version>
+<description>Explorador didactico ROS 2: Turtlesim, Gazebo Classic y SLAM Toolbox.</description>
+<maintainer email="equipo@example.invalid">Equipo TPR</maintainer>
+<license>MIT</license>
+<buildtool_depend>ament_python</buildtool_depend>
+<exec_depend>rclpy</exec_depend>
+<exec_depend>ament_index_python</exec_depend>
+<exec_depend>geometry_msgs</exec_depend>
+<exec_depend>nav_msgs</exec_depend>
+<exec_depend>std_msgs</exec_depend>
+<exec_depend>std_srvs</exec_depend>
+<exec_depend>turtlesim</exec_depend>
+<exec_depend>launch</exec_depend>
+<exec_depend>launch_ros</exec_depend>
+<exec_depend>gazebo_ros</exec_depend>
+<exec_depend>gazebo_plugins</exec_depend>
+<exec_depend>turtlebot3_gazebo</exec_depend>
+<exec_depend>turtlebot3_teleop</exec_depend>
+<exec_depend>robot_state_publisher</exec_depend>
+<exec_depend>slam_toolbox</exec_depend>
+<exec_depend>rviz2</exec_depend>
+<exec_depend>nav2_map_server</exec_depend>
+<exec_depend>sensor_msgs</exec_depend>
+<exec_depend>rosgraph_msgs</exec_depend>
+<exec_depend>tf2_ros</exec_depend>
+<exec_depend>ros2bag</exec_depend>
+<exec_depend>rosbag2_storage_default_plugins</exec_depend>
+<test_depend>python3-pytest</test_depend>
+<export>
+<build_type>ament_python</build_type>
+</export>
 </package>
