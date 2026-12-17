@@ -89,7 +89,7 @@ class MazeWorld:
         dx,dy = self.exit[0]-x,self.exit[1]-y
         return dx*cos(yaw)+dy*sin(yaw), -dx*sin(yaw)+dy*cos(yaw)
 
-    def write(self, output):
+    def write(self, output, goal=None, tolerance=None):
         output = Path(output)
         output.parent.mkdir(parents=True, exist_ok=True)
         root = ET.Element('sdf', version='1.6')
@@ -107,10 +107,18 @@ class MazeWorld:
             _box(link,f'wall_{i}',((w.a[0]+w.b[0])/2,(w.a[1]+w.b[1])/2,w.height/2),
                  (w.length,w.thickness,w.height),'0.28 0.40 0.52 1',yaw=w.yaw)
         markers=_static_link(world,'visual_markers')
-        for name,p,color in [('start',self.start,'0.1 0.7 0.2 1'),('exit',self.exit,'0.8 0.2 0.6 1')]:
-            if name=='exit' and self.opening:
+        marker_goal=self.exit if goal is None else goal
+        marker_radius=self.exit_radius if tolerance is None else tolerance
+        for name,p,color in [('start',self.start,'0.1 0.7 0.2 1'),('exit',marker_goal,'0.8 0.2 0.6 1')]:
+            if name=='exit' and self.opening and goal is None:
                 a,b=self.opening
                 _box(markers,name,(*p[:2],0.001),(hypot(b[0]-a[0],b[1]-a[1]),.08,.002),color,False,yaw=atan2(b[1]-a[1],b[0]-a[0]))
+            elif name=='exit':
+                marker=ET.SubElement(markers,'visual',name='exit_visual')
+                _text(marker,'pose',f'{p[0]} {p[1]} 0.001 0 0 0')
+                cyl=ET.SubElement(ET.SubElement(marker,'geometry'),'cylinder')
+                _text(cyl,'radius',marker_radius); _text(cyl,'length',.002)
+                material=ET.SubElement(marker,'material'); _text(material,'ambient',color); _text(material,'diffuse',color)
             else: _box(markers,name,(*p[:2],0.001),(0.25,0.25,0.002),color,False)
         plugin=ET.SubElement(world,'plugin',name='gazebo_ros_state',filename='libgazebo_ros_state.so')
         _text(ET.SubElement(plugin,'ros'),'namespace','/maze_sim')

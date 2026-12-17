@@ -1,7 +1,7 @@
 from glob import glob
 from setuptools import find_packages, setup
 
-setup(name='maze_explorer',version='0.6.0',packages=find_packages(),
+setup(name='maze_explorer',version='0.6.2',packages=find_packages(),
       data_files=[('share/ament_index/resource_index/packages',['resource/maze_explorer']),
                   ('share/maze_explorer',['package.xml']),
                   ('share/maze_explorer/launch',glob('launch/*.launch.py')),

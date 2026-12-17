@@ -4,7 +4,7 @@ from math import hypot, isfinite
 
 STRATEGIES = {
     'informed': ('astar', 'greedy'),
-    'uninformed': ('random', 'wall_left', 'wall_right', 'lrta', 'bfs_frontier'),
+    'uninformed': ('random', 'wall_left', 'wall_right', 'lrta', 'bfs_frontier', 'tremaux'),
 }
 
 

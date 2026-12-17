@@ -1,10 +1,11 @@
-"""Persistent decision memory and seven goal-isolated exploration policies."""
+"""Persistent decision memory and eight goal-isolated exploration policies."""
 from math import atan2,hypot,pi
 from random import Random
 import networkx as nx
 from .goal import strategy_mode
 from .environment import OCCUPIED, scene_signature, scene_changed
 from scipy.spatial import cKDTree
+from .tremaux import TremauxMarks
 
 
 def distance(a,b): return hypot(a[0]-b[0],a[1]-b[1])
@@ -77,9 +78,12 @@ class ExplorationMemory:
         for i,r in self.graph.nodes(data=True):
             if not r['visible'] and new_snapshot: r['misses']+=1
             if r['frontier'] and i not in observed_fronts and new_snapshot and r['probes']:
-                known=0
+                known=0; observed_near=g.graph.get('observed_near')
                 for xy in r['probes']:
                     a,b=mapping.cell(xy)
+                    if observed_near is not None:
+                        rr,cc=costmap.cell(xy)
+                        if not (0<=rr<observed_near.shape[0] and 0<=cc<observed_near.shape[1] and observed_near[rr,cc]): continue
                     known+=int(0<=a<mapping.values.shape[0] and 0<=b<mapping.values.shape[1] and mapping.values[a,b]>=0)
                 r['confirmed']=r['confirmed']+1 if known>=.9*len(r['probes']) else 0
                 if r['confirmed']>=2: r['state']='explored'; r['frontier']=False; r['retry_at']=0.; r.pop('failure_context',None)
@@ -143,6 +147,7 @@ class Strategy:
         self.name=name; self.informed=strategy_mode(name)=='informed'
         self.rng=Random(seed); self.visits=[]; self.attempts=[]; self.failed=[]; self.learned={}
         self.memory=ExplorationMemory(); self.goal_retry=0.
+        self.tremaux=TremauxMarks() if name=='tremaux' else None
 
     def observe(self,xy):
         if not self.visits or distance(xy,self.visits[-1])>.12: self.visits.append(xy)
@@ -175,6 +180,8 @@ class Strategy:
             n=min(candidates,key=lambda n:(distance(xy(n),goal),costs[n],n)); route=paths[n]
         elif self.name=='random':
             n=self.rng.choice(candidates); route=paths[n]
+        elif self.name=='tremaux':
+            n,route=self.tremaux.choose(g,start,candidates)
         elif self.name=='bfs_frontier':
             n=next(n for n in nx.bfs_tree(g,start) if n in candidates); route=paths[n]
         elif self.name in ('wall_left','wall_right'):

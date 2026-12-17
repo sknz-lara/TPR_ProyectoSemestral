@@ -5,6 +5,7 @@ import networkx as nx
 import numpy as np
 from scipy import ndimage as ndi
 from skimage.morphology import skeletonize
+from skimage.graph import MCP_Geometric
 
 @dataclass
 class Grid:
@@ -35,11 +36,29 @@ class Grid:
 # Occupancy from Cartographer is probabilistic (initial scans often 47..57).
 # Nav2's lethal/inscribed cells always take precedence. Unknown is never traversed.
 OCCUPIED = 65
-TARGET_CLEARANCE = .19
+TARGET_CLEARANCE = .05
 MIN_UNKNOWN_AREA = .025
+# Decision horizon, NOT a laser or collision range. Metres along known free cells.
+OBSERVATION_HORIZON = 1.5
 
 
-def build_graph(mapping, costmap, position, goal=None, memory=None, retreat_points=(), goal_tolerance=.15):
+def observation_confidence(costmap, free, start, observations, horizon=OBSERVATION_HORIZON):
+    """Trust nearby mapped free space along reachable corridors, not through walls.
+
+    Historical samples permit long returns through already observed territory.
+    This is an exploration proxy, not a calibrated sensor uncertainty model.
+    """
+    if observations is None: return free.copy()
+    starts={start}
+    for xy in observations:
+        r,c=costmap.cell(xy)
+        if 0<=r<free.shape[0] and 0<=c<free.shape[1] and free[r,c]: starts.add((r,c))
+    distances,_=MCP_Geometric(np.where(free,1.,np.inf),fully_connected=False).find_costs(sorted(starts))
+    return free & (distances*costmap.resolution<=horizon+1e-9)
+
+
+
+def build_graph(mapping, costmap, position, goal=None, memory=None, retreat_points=(), goal_tolerance=.15, observations=None):
     raw = mapping.aligned(costmap); costs = costmap.values; res = costmap.resolution
     free = (raw >= 0) & (raw < OCCUPIED) & (costs >= 0) & (costs < 99)
     graph = nx.Graph()
@@ -53,6 +72,10 @@ def build_graph(mapping, costmap, position, goal=None, memory=None, retreat_poin
         start = min(map(tuple, np.argwhere(free)), key=lambda p: hypot(*np.subtract(costmap.xy(p),position)))
         if hypot(*np.subtract(costmap.xy(start),position)) > .10: return graph,None,None
     labels,_ = ndi.label(free); free &= labels == labels[start]; safe &= free
+    trusted=observation_confidence(costmap,free,start,observations)
+    # A mapped cell next to trusted space may be an observed wall. This mask is
+    # only for resolving frontier evidence, never for allowing a motion.
+    graph.graph['observed_near']=ndi.binary_dilation(trusted)
     cells = set(map(tuple,np.argwhere(free)))
     fine = nx.Graph(); fine.add_nodes_from(sorted(cells))
     for r,c in sorted(cells):
@@ -78,10 +101,13 @@ def build_graph(mapping, costmap, position, goal=None, memory=None, retreat_poin
             if dr and dc and ((r+dr,c) not in cells or (r,c+dc) not in cells or (r+dr,c) in sk or (r,c+dc) in sk): continue
             thin.add_edge((r,c),q,weight=hypot(dr,dc)*res)
     # Frontier evidence: ignore small unknown islands, and don't project through walls.
-    unknown=(raw<0)&(counts[unknown_labels]*res*res>=MIN_UNKNOWN_AREA)
-    boundary=(raw>=0)&(raw<OCCUPIED)&(costs>=0)&(costs<99)&ndi.binary_dilation(unknown)
+    unverified=free & ~trusted
+    unknown=((raw<0)&(counts[unknown_labels]*res*res>=MIN_UNKNOWN_AREA)) | unverified
+    # Virtual frontiers at the horizon remain eligible even if the distant map
+    # looks fully known or ends in an apparent wall. Raw occupancy is unchanged.
+    boundary=trusted & ndi.binary_dilation(unknown)
     # Project evidence onto safe centreline cells in a bounded neighbourhood.
-    frontiers={}; targets=sorted(p for p in sk if safe[p]); protected={start}
+    frontiers={}; targets=sorted(p for p in sk if safe[p] and trusted[p]); protected={start}
     if targets and boundary.any():
         target_mask=np.zeros(free.shape,bool)
         for p in targets: target_mask[p]=True
@@ -108,7 +134,7 @@ def build_graph(mapping, costmap, position, goal=None, memory=None, retreat_poin
             # If the observation is effectively at a safe junction, use its
             # central representative rather than adding a second node beside it.
             nearby=nx.single_source_dijkstra_path_length(thin,p,cutoff=.15,weight='weight')
-            joints=[q for q in nearby if thin.degree[q]>=3 and safe[q]]
+            joints=[q for q in nearby if thin.degree[q]>=3 and safe[q] and trusted[q]]
             if joints: p=max(joints,key=lambda q:(clearance[q],-nearby[q],q))
             frontiers[p]=sorted(set(frontiers.get(p,[])+probes)); protected.add(p)
     goal_cell=costmap.cell(goal) if goal is not None else None
@@ -193,7 +219,8 @@ def build_graph(mapping, costmap, position, goal=None, memory=None, retreat_poin
         lengths=nx.single_source_dijkstra_path_length(thin,next(iter(keys)),weight='weight'); keys.add(max(lengths,key=lengths.get))
     def add(p):
         graph.add_node(p,xy=costmap.xy(p),frontier=p in frontiers,probes=frontiers.get(p,[]),
-                       recalled=recalled.get(p),retreat=p in retreat,safe=bool(safe[p]),clearance=float(clearance[p]))
+                       recalled=recalled.get(p),retreat=p in retreat,safe=bool(safe[p]),clearance=float(clearance[p]),
+                       verification=any(unverified[costmap.cell(q)] for q in frontiers.get(p,[])))
     for p in sorted(keys):
         add(rep[p])
         for q in sorted(thin[p]):
@@ -218,7 +245,7 @@ def build_graph(mapping, costmap, position, goal=None, memory=None, retreat_poin
                         graph.add_edge(u,v,weight=sum(thin[x][y]['weight'] for x,y in zip(part,part[1:])),points=[costmap.xy(c) for c in part])
                 elif graph[a][b]['weight']>length:
                     graph.add_edge(a,b,weight=length,points=[costmap.xy(c) for c in chain])
-    mark_closed_branches(graph,mapping,goal_cell)
+    mark_closed_branches(graph,mapping,goal_cell,trusted)
     return graph,start,goal_cell
 
 
@@ -227,13 +254,14 @@ def cell_value(grid,xy):
     return int(grid.values[r,c]) if 0<=r<grid.values.shape[0] and 0<=c<grid.values.shape[1] else -1
 
 
-def mark_closed_branches(graph,mapping,goal_node=None):
+def mark_closed_branches(graph,mapping,goal_node=None,trusted=None):
     """Conservative dead-end evidence: three rays in *observed* space hit a cap.
     No unknown frontier along the terminal branch. No geometry from Gazebo.
     This labels terminal nodes, never removes traversable edges or a known goal.
     """
     for tip in list(graph):
         d=graph.nodes[tip]; d['closed']=False
+        if trusted is not None and not trusted[tip]: continue
         if graph.degree[tip]!=1 or d['frontier'] or d.get('recalled') or d.get('retreat') or tip==goal_node: continue
         branch=[tip]; prev=None; n=tip
         while True:
