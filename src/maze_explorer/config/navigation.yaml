@@ -1,8 +1,0 @@
-maze_mission:
-  ros__parameters:
-    radius: 0.12
-    margin: 0.025
-    max_linear: 0.12
-    max_angular: 0.65
-    map_timeout: 12.0
-    mission_timeout: 900.0

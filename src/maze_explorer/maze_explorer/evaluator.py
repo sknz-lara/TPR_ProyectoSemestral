@@ -16,9 +16,9 @@ from nav_msgs.msg import OccupancyGrid
 from tf2_ros import Buffer,TransformListener,TransformException
 from rclpy.time import Time
 from std_msgs.msg import String
-from maze_explorer.simulation.gazebo_world import MazeWorld
-from maze_explorer.mission_goal import goal_reached
-from maze_explorer.simulation.evaluation import reference_coverage,world_to_initial
+from maze_explorer.world import MazeWorld
+from maze_explorer.goal import goal_reached
+from maze_explorer.evaluation import reference_coverage,world_to_initial
 
 def yaw(q): return atan2(2*(q.w*q.z+q.x*q.y),1-2*(q.y*q.y+q.z*q.z))
 
@@ -26,7 +26,7 @@ def yaw(q): return atan2(2*(q.w*q.z+q.x*q.y),1-2*(q.y*q.y+q.z*q.z))
 class Evaluator(Node):
     def __init__(self):
         super().__init__('maze_evaluator')
-        for k,v in {'goal_world_x':float('nan'),'goal_world_y':float('nan'),'goal_tolerance':.15,'evaluation_file':'results/evaluation_v050.csv','contact_sensors':False,'scenario_file':''}.items(): self.declare_parameter(k,v)
+        for k,v in {'goal_world_x':float('nan'),'goal_world_y':float('nan'),'goal_tolerance':.15,'evaluation_file':'results/evaluation_v060.csv','contact_sensors':False,'scenario_file':''}.items(): self.declare_parameter(k,v)
         p=lambda k:self.get_parameter(k).value
         self.goal=p('goal_world_x'),p('goal_world_y'); self.radius=p('goal_tolerance')
         if not all(isfinite(v) for v in (*self.goal,self.radius)) or self.radius<=0: raise ValueError('Meta de evaluación inválida')

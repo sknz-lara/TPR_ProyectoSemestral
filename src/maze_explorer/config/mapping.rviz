@@ -23,6 +23,23 @@ Visualization Manager:
         Durability Policy: Transient Local
         History Policy: Keep Last
         Depth: 1
+    - Class: rviz_default_plugins/RobotModel
+      Name: TurtleBot3
+      Enabled: true
+      Description Source: Topic
+      Description Topic:
+        Value: /robot_description
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
+    - Class: rviz_default_plugins/Map
+      Name: Global Costmap (optional)
+      Enabled: false
+      Alpha: 0.4
+      Color Scheme: costmap
+      Topic:
+        Value: /global_costmap/costmap
+        Reliability Policy: Reliable
+        Durability Policy: Transient Local
     - Class: rviz_default_plugins/LaserScan
       Name: LiDAR
       Enabled: true
@@ -46,13 +63,20 @@ Visualization Manager:
         Reliability Policy: Reliable
         Durability Policy: Transient Local
     - Class: rviz_default_plugins/Path
-      Name: Planned Path
+      Name: Nav2 live plan
       Enabled: true
-      Color: 50; 250; 100
+      Color: 255; 240; 100
       Topic:
-        Value: /maze/planned_path
+        Value: /plan
         Reliability Policy: Reliable
-        Durability Policy: Transient Local
+        Durability Policy: Volatile
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/SetGoal
+      Topic:
+        Value: /goal_pose
   Views:
     Current:
       Class: rviz_default_plugins/TopDownOrtho

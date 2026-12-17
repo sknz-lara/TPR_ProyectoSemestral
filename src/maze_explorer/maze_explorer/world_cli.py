@@ -1,6 +1,6 @@
 """Exporta un escenario métrico JSON a SDF sin arrancar Gazebo."""
 import argparse
-from .gazebo_world import MazeWorld
+from .world import MazeWorld
 
 
 def main():

@@ -1,12 +1,8 @@
-# ROS 2 / colcon
 build/
 install/
 log/
-# Python
+results/
 __pycache__/
 *.py[cod]
-.pytest_cache/
 *.egg-info/
-.venv/
-# Runs and recordings
-results/
+.pytest_cache/
